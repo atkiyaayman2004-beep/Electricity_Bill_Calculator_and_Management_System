@@ -1,0 +1,10 @@
+import java.io.*;import java.nio.charset.StandardCharsets;import java.nio.file.*;import java.util.*;
+public class FileManager {
+    private final Path dir=Paths.get("data");
+    public FileManager(){try{Files.createDirectories(dir);for(String f:List.of("users.txt","customers.txt","electricity_usage.txt","electricity_bills.txt")){Path p=dir.resolve(f);if(!Files.exists(p))Files.createFile(p);}}catch(IOException e){throw new IllegalStateException("Cannot initialize data folder",e);}}
+    private String enc(String s){return Base64.getUrlEncoder().withoutPadding().encodeToString(s.getBytes(StandardCharsets.UTF_8));}
+    private String dec(String s){return new String(Base64.getUrlDecoder().decode(s),StandardCharsets.UTF_8);}
+    public synchronized List<String[]> read(String file,int fields){List<String[]> out=new ArrayList<>();try(BufferedReader r=Files.newBufferedReader(dir.resolve(file),StandardCharsets.UTF_8)){String line;while((line=r.readLine())!=null){try{String[] raw=line.split("\\t",-1);if(raw.length!=fields)continue;String[] row=new String[fields];for(int i=0;i<fields;i++)row[i]=dec(raw[i]);out.add(row);}catch(RuntimeException ignored){/* skip malformed row */}}}catch(IOException e){throw new IllegalStateException("Cannot read "+file,e);}return out;}
+    public synchronized void write(String file,List<String[]> rows){Path target=dir.resolve(file),tmp=dir.resolve(file+".tmp");try(BufferedWriter w=Files.newBufferedWriter(tmp,StandardCharsets.UTF_8)){for(String[] row:rows){for(int i=0;i<row.length;i++){if(i>0)w.write('\t');w.write(enc(row[i]));}w.newLine();}}catch(IOException e){throw new IllegalStateException("Cannot write "+file,e);}try{Files.move(tmp,target,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}catch(IOException e){try{Files.move(tmp,target,StandardCopyOption.REPLACE_EXISTING);}catch(IOException ex){throw new IllegalStateException("Cannot save "+file,ex);}}}
+    public synchronized void add(String file,String[] row,int fields){List<String[]> all=read(file,fields);all.add(row);write(file,all);}
+}
